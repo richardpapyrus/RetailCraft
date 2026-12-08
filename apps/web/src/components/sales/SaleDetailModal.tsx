@@ -235,7 +235,7 @@ export function SaleDetailModal({ sale, onClose, onReturn }: SaleDetailModalProp
             {mounted ? createPortal(panel, document.body) : null}
 
             {/* Hidden Receipt Template for Printing */}
-            {saleStore && <ReceiptTemplate sale={sale} user={user} store={saleStore} />}
+            {saleStore && <ReceiptTemplate sale={sale} user={user} store={saleStore} reprint />}
         </>
     );
 }
