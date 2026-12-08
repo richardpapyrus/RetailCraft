@@ -821,10 +821,14 @@ export default function POSPage() {
 
     useEffect(() => {
         if (selectedStoreId) {
+            // Fall back to the user's own store only when it IS the selected
+            // store; an admin selling at another branch must never get their
+            // home branch's address on the receipt.
+            const fallback = user?.store?.id === selectedStoreId ? user?.store : null;
             api.stores.list(selectedStoreId).then((res: any) => {
-                if (Array.isArray(res) && res.length > 0) setActiveStore(res[0]);
-                else setActiveStore(user?.store);
-            }).catch(() => setActiveStore(user?.store));
+                const match = Array.isArray(res) ? res.find((s: any) => s.id === selectedStoreId) : null;
+                setActiveStore(match || fallback);
+            }).catch(() => setActiveStore(fallback));
         } else {
             setActiveStore(user?.store);
         }

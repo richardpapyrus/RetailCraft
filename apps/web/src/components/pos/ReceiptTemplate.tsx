@@ -1,19 +1,35 @@
 import React from 'react';
 import { formatCurrency } from '@/lib/useAuth';
-import { receiptNumber } from '@/lib/format';
+import { receiptNumber, businessTimeZone } from '@/lib/format';
 import { API_URL } from '@/lib/api';
 
 interface ReceiptTemplateProps {
     sale: any;
     user: any;
     store?: any;
+    /**
+     * A reprint of a recorded sale (Sales history, dashboard). The receipt is
+     * a historical record: every transaction detail — when, who, for whom,
+     * what, how much — comes from the sale itself, never from whoever is
+     * reprinting it, and it is marked as a reprint so it can't pass as a
+     * second original.
+     */
+    reprint?: boolean;
 }
 
-export default function ReceiptTemplate({ sale, user, store: propStore }: ReceiptTemplateProps) {
+export default function ReceiptTemplate({ sale, user, store: propStore, reprint = false }: ReceiptTemplateProps) {
     if (!sale) return null;
 
+    // On a reprint the caller resolves the sale's own branch; never fall back
+    // to the viewer's branch, which would print another shop's address.
+    const store = propStore || (reprint ? {} : user?.store) || {};
 
-    const store = propStore || user?.store || {};
+    // When, who and for whom — taken from the record. The live POS receipt
+    // keeps its fallbacks (its in-memory sale is built by this very cashier).
+    const saleTime = new Date(reprint ? sale.createdAt : (sale.date || sale.createdAt));
+    const timeZone = businessTimeZone(user?.tenant?.currency || user?.currency, user?.tenant?.locale || user?.locale);
+    const cashierName: string | undefined = reprint ? sale.user?.name : (sale.user?.name || user?.name);
+    const customerName: string | undefined = sale.customerName || sale.customer?.name;
     // Use Business Name (Tenant) as the main header, fallback to Store Name.
     const siteName = user?.tenant?.name || user?.tenantName || store.name || 'My Store';
 
@@ -68,7 +84,9 @@ export default function ReceiptTemplate({ sale, user, store: propStore }: Receip
     const pointsValue = pointsUsed > 0
         ? Math.min(
             discountValue,
-            num(sale.loyaltyDiscountAmount) || pointsUsed * (Number(user?.tenant?.loyaltyRedeemRate) || 0.10),
+            // A reprint uses only the recorded amount: today's redeem rate
+            // may differ from the one in force when the sale was made.
+            num(sale.loyaltyDiscountAmount) || (reprint ? 0 : pointsUsed * (Number(user?.tenant?.loyaltyRedeemRate) || 0.10)),
         )
         : 0;
     const otherDiscountValue = Math.max(0, discountValue - pointsValue);
@@ -131,13 +149,6 @@ export default function ReceiptTemplate({ sale, user, store: propStore }: Receip
 
                 <div className="text-[10px] text-gray-800 space-y-0.5">
                     {store.address && <p>{store.address}</p>}
-                    {/* Basic fallback if no address data */}
-                    {(!store.address && !store.phone) && (
-                        <>
-                            <p>123 Main Street</p>
-                            <p>City, Country</p>
-                        </>
-                    )}
                     {store.phone && <p>Tel: {store.phone}</p>}
                     {store.email && <p>{store.email}</p>}
                     {store.website && <p>{store.website}</p>}
@@ -154,16 +165,24 @@ export default function ReceiptTemplate({ sale, user, store: propStore }: Receip
             <div className="mb-4 text-[10px]">
                 <div className="flex justify-between border-b border-black pb-1 mb-1">
                     <div className="text-left">
-                        <p>{new Date(sale.date || sale.createdAt).toLocaleDateString()}</p>
-                        <p>{new Date(sale.date || sale.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+                        <p>{saleTime.toLocaleDateString(undefined, { timeZone })}</p>
+                        <p>{saleTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone })}</p>
                     </div>
                     <div className="text-right">
                         <p>Rcpt: {receiptNumber(sale.id)}</p>
-                        <p>Cashier: {(sale.user?.name || user?.name)?.split(' ')[0]}</p>
+                        {cashierName && <p>Cashier: {cashierName.split(' ')[0]}</p>}
                     </div>
                 </div>
-                {sale.customerName && (
-                    <p className="font-bold">Customer: {sale.customerName}</p>
+                {customerName && (
+                    <p className="font-bold">Customer: {customerName}</p>
+                )}
+                {reprint && (
+                    <div className="text-center mt-2 border border-black py-1">
+                        <p className="font-bold tracking-widest">*** REPRINT ***</p>
+                        <p className="text-[9px]">
+                            Printed {new Date().toLocaleString([], { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone })}
+                        </p>
+                    </div>
                 )}
             </div>
 
