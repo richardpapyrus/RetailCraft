@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth, formatCurrency } from '@/lib/useAuth';
 import { receiptNumber } from '@/lib/format';
+import { api } from '@/lib/api';
 import ReceiptTemplate from '@/components/pos/ReceiptTemplate';
 import { X, Printer, RotateCcw } from 'lucide-react';
 
@@ -25,6 +26,41 @@ export function SaleDetailModal({ sale, onClose, onReturn }: SaleDetailModalProp
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [onClose]);
+
+    // A reprint must carry the address of the branch the sale was MADE in, not
+    // the branch of whoever is viewing it. This used to pass user.store, so an
+    // administrator (whose own store is one branch) reprinting another branch's
+    // sale printed the wrong address under the right receipt number.
+    const saleStoreId: string | undefined = sale?.storeId;
+    const viewerStore = user?.store;
+    const [saleStore, setSaleStore] = useState<any>(
+        saleStoreId && viewerStore?.id === saleStoreId ? viewerStore : null,
+    );
+    const [storeLookupFailed, setStoreLookupFailed] = useState(false);
+
+    useEffect(() => {
+        setStoreLookupFailed(false);
+        if (!saleStoreId) {
+            setSaleStore(null);
+            setStoreLookupFailed(true);
+            return;
+        }
+        if (viewerStore?.id === saleStoreId) {
+            setSaleStore(viewerStore);
+            return;
+        }
+        let cancelled = false;
+        setSaleStore(null);
+        api.stores.list(saleStoreId)
+            .then((res: any) => {
+                if (cancelled) return;
+                const match = Array.isArray(res) ? res.find((s: any) => s.id === saleStoreId) : null;
+                if (match) setSaleStore(match);
+                else setStoreLookupFailed(true);
+            })
+            .catch(() => { if (!cancelled) setStoreLookupFailed(true); });
+        return () => { cancelled = true; };
+    }, [saleStoreId, viewerStore]);
 
     if (!sale) return null;
 
@@ -176,12 +212,16 @@ export function SaleDetailModal({ sale, onClose, onReturn }: SaleDetailModalProp
                         // Spacer if Return not available
                         <div></div>
                     )}
+                    {/* Held until the sale's own branch is known, so a reprint can
+                        never go out with another branch's address on it. */}
                     <button
-                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-500 text-white rounded-xl hover:bg-brand-600 text-sm font-semibold shadow-soft transition-colors"
+                        className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-500 text-white rounded-xl hover:bg-brand-600 text-sm font-semibold shadow-soft transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={() => window.print()}
+                        disabled={!saleStore}
+                        title={storeLookupFailed ? 'Could not load this sale’s branch details' : undefined}
                     >
                         <Printer size={16} />
-                        Print Receipt
+                        {saleStore ? 'Print Receipt' : storeLookupFailed ? 'Branch details unavailable' : 'Loading…'}
                     </button>
                 </div>
             </div>
@@ -195,7 +235,7 @@ export function SaleDetailModal({ sale, onClose, onReturn }: SaleDetailModalProp
             {mounted ? createPortal(panel, document.body) : null}
 
             {/* Hidden Receipt Template for Printing */}
-            <ReceiptTemplate sale={sale} user={user} store={user?.store} />
+            {saleStore && <ReceiptTemplate sale={sale} user={user} store={saleStore} />}
         </>
     );
 }
