@@ -5,8 +5,9 @@ import { receiptNumber, businessTimeZone } from '@/lib/format';
 import { api } from '@/lib/api';
 import { useRef, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Printer } from 'lucide-react';
-import { TillReportDocument, TillReportStore, methodLabel } from './TillReportDocument';
+import { Download, Printer } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { TillReportDocument, TillReportStore, methodLabel, TILL_REPORT_PDF_ID, TILL_REPORT_PDF_MARGIN_MM } from './TillReportDocument';
 
 interface TillReportProps {
     data: any;
@@ -65,6 +66,58 @@ export function TillReport({ data, onClose }: TillReportProps) {
         window.print();
     };
 
+    const [downloading, setDownloading] = useState(false);
+    const [pdfStamp, setPdfStamp] = useState<Date>(() => new Date());
+
+    const handleDownload = async () => {
+        const el = document.getElementById(TILL_REPORT_PDF_ID);
+        if (!el || downloading) return;
+        setDownloading(true);
+        // Stamp the document with the moment of download, and let it re-render before capture.
+        setPdfStamp(new Date());
+        await new Promise(resolve => setTimeout(resolve, 50));
+        try {
+            // Client-only library, loaded on demand (same approach as the EOD and audit PDFs).
+            const html2pdf = (await import('html2pdf.js')).default;
+            const slug = (v: string) => v.replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '');
+            const day = session.openedAt
+                ? new Date(session.openedAt).toLocaleDateString('en-CA', { timeZone }) // YYYY-MM-DD
+                : 'session';
+            const filename = ['Till-Session', store?.name && slug(store.name), session.till?.name && slug(session.till.name), day, receiptNumber(session.id).slice(1)]
+                .filter(Boolean).join('-') + '.pdf';
+            await html2pdf()
+                .set({
+                    margin: TILL_REPORT_PDF_MARGIN_MM,
+                    filename,
+                    image: { type: 'jpeg', quality: 0.95 },
+                    html2canvas: { scale: 2, useCORS: true, backgroundColor: '#FFFFFF' },
+                    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                    pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' },
+                })
+                .from(el)
+                .toPdf()
+                .get('pdf')
+                .then((pdf: any) => {
+                    // Same "Page X of Y" footer the printed copy gets from @page.
+                    const pages = pdf.internal.getNumberOfPages();
+                    const w = pdf.internal.pageSize.getWidth();
+                    const h = pdf.internal.pageSize.getHeight();
+                    pdf.setFontSize(8);
+                    pdf.setTextColor(107, 114, 128);
+                    for (let i = 1; i <= pages; i++) {
+                        pdf.setPage(i);
+                        pdf.text(`Page ${i} of ${pages}`, w - TILL_REPORT_PDF_MARGIN_MM[1], h - 6, { align: 'right' });
+                    }
+                })
+                .save();
+        } catch (err) {
+            console.error('Till report PDF failed', err);
+            toast.error('Could not generate the PDF. Use Print and choose "Save as PDF" instead.');
+        } finally {
+            setDownloading(false);
+        }
+    };
+
     if (!mounted) return null;
 
     return (
@@ -89,14 +142,38 @@ export function TillReport({ data, onClose }: TillReportProps) {
                     <h3 className="text-xl font-bold">Session Report</h3>
                     <div className="flex gap-2">
                         <button
+                            onClick={handleDownload}
+                            disabled={storeLoading || downloading}
+                            className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium"
+                        >
+                            <Download size={16} /> {downloading ? 'Generating PDF…' : 'Download PDF'}
+                        </button>
+                        <button
                             onClick={handlePrint}
                             disabled={storeLoading}
                             className="disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 px-4 py-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700 font-medium"
                         >
-                            <Printer size={16} /> {storeLoading ? 'Loading…' : 'Print'}
+                            <Printer size={16} /> Print
                         </button>
                         <button onClick={onClose} className="text-gray-400 hover:text-black font-bold p-2">✕</button>
                     </div>
+                </div>
+
+                {/* Source for the PDF download: rendered out of sight at the PDF's
+                    printable width; html2pdf captures a clone of it. */}
+                <div aria-hidden className="no-print" style={{ height: 0, overflow: 'hidden' }}>
+                    <TillReportDocument
+                        mode="pdf"
+                        data={data}
+                        store={store}
+                        tenantName={user?.tenantName}
+                        tenantLogo={user?.tenantLogo}
+                        printedBy={user?.name}
+                        currency={user?.currency}
+                        locale={user?.locale}
+                        timeZone={timeZone}
+                        generatedAt={pdfStamp}
+                    />
                 </div>
 
                 {/* Added report-body class for specific targeting */}

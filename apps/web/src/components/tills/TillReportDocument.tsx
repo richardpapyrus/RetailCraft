@@ -35,12 +35,23 @@ interface Props {
     currency?: string;
     locale?: string;
     timeZone?: string;
+    /** 'print' (default): the node window.print() shows. 'pdf': the hidden copy html2pdf captures. */
+    mode?: 'print' | 'pdf';
+    /** When the document was generated; re-stamped at the moment of download. */
+    generatedAt?: Date;
 }
 
 export const methodLabel = (method: string) => {
     const s = String(method || '').replace(/_/g, ' ').toLowerCase();
     return s.charAt(0).toUpperCase() + s.slice(1);
 };
+
+// html2pdf captures at the printable width (A4 minus margins), not the
+// element's own width — anything wider is cropped — so the PDF copy is laid
+// out at exactly that width (see the html2pdf note in memory/TillAuditDocument).
+export const TILL_REPORT_PDF_MARGIN_MM: [number, number, number, number] = [12, 12, 14, 12]; // top, right, bottom, left
+const PDF_WIDTH_PX = Math.floor((210 - TILL_REPORT_PDF_MARGIN_MM[1] - TILL_REPORT_PDF_MARGIN_MM[3]) * 96 / 25.4);
+export const TILL_REPORT_PDF_ID = 'till-report-pdf';
 
 const STYLES = `
 #till-report-print { display: none; }
@@ -55,67 +66,70 @@ const STYLES = `
     #till-report-print { display: block !important; visibility: visible !important; position: static !important; width: 100% !important; }
     #till-report-print * { visibility: visible !important; }
 }
-#till-report-print { font-family: Inter, 'Helvetica Neue', Arial, sans-serif; color: #111827; font-size: 9.5pt; line-height: 1.4; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-#till-report-print .trd-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-#till-report-print .trd-r { text-align: right; }
-#till-report-print .trd-c { text-align: center; }
+.trd-doc { box-sizing: border-box; background: #FFFFFF; font-family: Inter, 'Helvetica Neue', Arial, sans-serif; color: #111827; font-size: 9.5pt; line-height: 1.4; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.trd-doc.trd-pdf { width: ${PDF_WIDTH_PX}px; padding: 4px 2px; }
+.trd-doc .trd-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.trd-doc .trd-r { text-align: right; }
+.trd-doc .trd-c { text-align: center; }
 
-#till-report-print .trd-masthead { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-bottom: 12px; border-bottom: 3px solid #235347; }
-#till-report-print .trd-brand { display: flex; gap: 14px; align-items: flex-start; }
-#till-report-print .trd-logo { width: 64px; height: 64px; object-fit: contain; }
-#till-report-print .trd-monogram { width: 64px; height: 64px; background: #235347; color: #FFFFFF; font-size: 26pt; font-weight: 600; display: flex; align-items: center; justify-content: center; border-radius: 8px; }
-#till-report-print .trd-biz { font-size: 15pt; font-weight: 700; color: #111827; }
-#till-report-print .trd-store { font-size: 10.5pt; font-weight: 600; color: #235347; margin-top: 1px; }
-#till-report-print .trd-contact { font-size: 8.5pt; color: #4B5563; margin-top: 3px; }
-#till-report-print .trd-title-block { text-align: right; }
-#till-report-print .trd-title { font-size: 17pt; font-weight: 700; letter-spacing: 0.01em; color: #111827; }
-#till-report-print .trd-ref { font-size: 9pt; color: #4B5563; margin-top: 3px; }
-#till-report-print .trd-badge { display: inline-block; margin-top: 6px; padding: 2px 8px; border: 1px solid #235347; color: #235347; font-size: 8pt; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; border-radius: 4px; }
-#till-report-print .trd-badge-open { border-color: #B8843A; color: #B8843A; }
+.trd-doc .trd-masthead { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-bottom: 12px; border-bottom: 3px solid #235347; }
+.trd-doc .trd-brand { display: flex; gap: 14px; align-items: flex-start; }
+.trd-doc .trd-logo { width: 64px; height: 64px; object-fit: contain; }
+.trd-doc .trd-monogram { width: 64px; height: 64px; background: #235347; color: #FFFFFF; font-size: 26pt; font-weight: 600; display: flex; align-items: center; justify-content: center; border-radius: 8px; }
+.trd-doc .trd-biz { font-size: 15pt; font-weight: 700; color: #111827; }
+.trd-doc .trd-store { font-size: 10.5pt; font-weight: 600; color: #235347; margin-top: 1px; }
+.trd-doc .trd-contact { font-size: 8.5pt; color: #4B5563; margin-top: 3px; }
+.trd-doc .trd-title-block { text-align: right; }
+.trd-doc .trd-title { font-size: 17pt; font-weight: 700; letter-spacing: 0.01em; color: #111827; }
+.trd-doc .trd-ref { font-size: 9pt; color: #4B5563; margin-top: 3px; }
+.trd-doc .trd-badge { display: inline-block; margin-top: 6px; padding: 2px 8px; border: 1px solid #235347; color: #235347; font-size: 8pt; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; border-radius: 4px; }
+.trd-doc .trd-badge-open { border-color: #B8843A; color: #B8843A; }
 
-#till-report-print .trd-details { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 14px; border: 1px solid #D1D5DB; border-radius: 6px; }
-#till-report-print .trd-detail { padding: 8px 10px; border-inline-start: 1px solid #E5E7EB; }
-#till-report-print .trd-detail:first-child { border-inline-start: none; }
-#till-report-print .trd-label { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #6B7280; }
-#till-report-print .trd-value { font-size: 9.5pt; font-weight: 600; color: #111827; margin-top: 2px; }
+.trd-doc .trd-details { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 14px; border: 1px solid #D1D5DB; border-radius: 6px; }
+.trd-doc .trd-detail { padding: 8px 10px; border-inline-start: 1px solid #E5E7EB; }
+.trd-doc .trd-detail:first-child { border-inline-start: none; }
+.trd-doc .trd-label { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #6B7280; }
+.trd-doc .trd-value { font-size: 9.5pt; font-weight: 600; color: #111827; margin-top: 2px; }
 
-#till-report-print .trd-section { margin-top: 18px; break-inside: avoid; page-break-inside: avoid; }
-#till-report-print .trd-h2 { font-size: 10pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #235347; margin: 0 0 6px 0; }
-#till-report-print .trd-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 18px; }
-#till-report-print .trd-cols .trd-section { margin-top: 0; }
+.trd-doc .trd-section { margin-top: 18px; break-inside: avoid; page-break-inside: avoid; }
+.trd-doc .trd-h2 { font-size: 10pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #235347; margin: 0 0 6px 0; }
+.trd-doc .trd-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 18px; }
+.trd-doc .trd-cols .trd-section { margin-top: 0; }
 
-#till-report-print table { width: 100%; border-collapse: collapse; }
-#till-report-print .trd-kv td { padding: 4px 0; border-block-end: 1px solid #F0F1F3; }
-#till-report-print .trd-kv td.trd-num { text-align: right; }
-#till-report-print .trd-kv tr.trd-sub td { color: #4B5563; }
-#till-report-print .trd-kv tr.trd-total td { font-weight: 700; font-size: 10.5pt; border-block-start: 1.5px solid #111827; border-block-end: none; padding-top: 6px; }
-#till-report-print .trd-kv tr.trd-spaced td { padding-top: 8px; }
-#till-report-print .trd-gap { margin-top: 14px; }
-#till-report-print .trd-flow { break-inside: auto; page-break-inside: auto; }
-#till-report-print .trd-muted { color: #6B7280; font-size: 8.5pt; }
-#till-report-print .trd-pos { color: #15803D; font-weight: 700; }
-#till-report-print .trd-neg { color: #B91C1C; font-weight: 700; }
+.trd-doc table { width: 100%; border-collapse: collapse; }
+.trd-doc .trd-kv td { padding: 4px 0; border-block-end: 1px solid #F0F1F3; }
+.trd-doc .trd-kv td.trd-num { text-align: right; }
+.trd-doc .trd-kv tr.trd-sub td { color: #4B5563; }
+.trd-doc .trd-kv tr.trd-total td { font-weight: 700; font-size: 10.5pt; border-block-start: 1.5px solid #111827; border-block-end: none; padding-top: 6px; }
+.trd-doc .trd-kv tr.trd-spaced td { padding-top: 8px; }
+.trd-doc .trd-gap { margin-top: 14px; }
+.trd-doc .trd-flow { break-inside: auto; page-break-inside: auto; }
+.trd-doc .trd-muted { color: #6B7280; font-size: 8.5pt; }
+.trd-doc .trd-pos { color: #15803D; font-weight: 700; }
+.trd-doc .trd-neg { color: #B91C1C; font-weight: 700; }
 
-#till-report-print .trd-list thead { display: table-header-group; }
-#till-report-print .trd-list tfoot { display: table-row-group; }
-#till-report-print .trd-list th { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #FFFFFF; background: #235347; padding: 5px 8px; text-align: start; }
-#till-report-print .trd-list th.trd-r { text-align: right; }
-#till-report-print .trd-list td { padding: 4px 8px; border-block-end: 1px solid #E5E7EB; vertical-align: top; }
-#till-report-print .trd-list tbody tr:nth-child(even) td { background: #F7F8F8; }
-#till-report-print .trd-list tr { break-inside: avoid; page-break-inside: avoid; }
-#till-report-print .trd-list tfoot td { font-weight: 700; border-block-start: 1.5px solid #111827; border-block-end: none; padding-top: 6px; }
-#till-report-print .trd-mono { font-family: 'SF Mono', Menlo, Consolas, monospace; font-size: 8.5pt; }
-#till-report-print .trd-refund td { color: #B91C1C; }
-#till-report-print .trd-tag { font-size: 7pt; font-weight: 700; letter-spacing: 0.05em; border: 1px solid #B91C1C; padding: 0 3px; margin-inline-start: 4px; border-radius: 3px; }
-#till-report-print .trd-empty { color: #6B7280; font-style: italic; padding: 8px 0; }
+.trd-doc .trd-list thead { display: table-header-group; }
+.trd-doc .trd-list tfoot { display: table-row-group; }
+.trd-doc .trd-list th { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #FFFFFF; padding: 5px 8px; text-align: start; }
+.trd-doc .trd-list thead tr { background: #235347; }
+.trd-doc .trd-list th.trd-r { text-align: right; }
+.trd-doc .trd-list td { padding: 4px 8px; border-block-end: 1px solid #E5E7EB; vertical-align: top; }
+.trd-doc .trd-list tbody tr:nth-child(even) td { background: #F7F8F8; }
+.trd-doc .trd-list tr { break-inside: avoid; page-break-inside: avoid; }
+.trd-doc .trd-list tfoot td { font-weight: 700; border-block-start: 1.5px solid #111827; border-block-end: none; padding-top: 6px; }
+.trd-doc .trd-mono { font-family: 'SF Mono', Menlo, Consolas, monospace; font-size: 8.5pt; }
+.trd-doc .trd-refund td { color: #B91C1C; }
+.trd-doc .trd-tag { font-size: 7pt; font-weight: 700; letter-spacing: 0.05em; border: 1px solid #B91C1C; padding: 0 3px; margin-inline-start: 4px; border-radius: 3px; }
+.trd-doc .trd-empty { color: #6B7280; font-style: italic; padding: 8px 0; }
 
-#till-report-print .trd-signoff { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 36px; break-inside: avoid; page-break-inside: avoid; }
-#till-report-print .trd-sign-line { border-block-start: 1px solid #111827; margin-top: 34px; padding-top: 4px; font-size: 8.5pt; color: #374151; display: flex; justify-content: space-between; }
+.trd-doc .trd-signoff { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; margin-top: 36px; break-inside: avoid; page-break-inside: avoid; }
+.trd-doc .trd-sign-line { border-block-start: 1px solid #111827; margin-top: 34px; padding-top: 4px; font-size: 8.5pt; color: #374151; display: flex; justify-content: space-between; }
 
-#till-report-print .trd-foot { margin-top: 24px; padding-top: 8px; border-block-start: 1px solid #D1D5DB; font-size: 8pt; color: #6B7280; display: flex; justify-content: space-between; }
+.trd-doc .trd-foot { margin-top: 24px; padding-top: 8px; border-block-start: 1px solid #D1D5DB; font-size: 8pt; color: #6B7280; display: flex; justify-content: space-between; }
 `;
 
-export function TillReportDocument({ data, store, tenantName, tenantLogo, printedBy, currency, locale, timeZone }: Props) {
+export function TillReportDocument({ data, store, tenantName, tenantLogo, printedBy, currency, locale, timeZone, mode = 'print', generatedAt }: Props) {
+    const isPdf = mode === 'pdf';
     const [logoFailed, setLogoFailed] = useState(false);
     const { session, summary } = data;
     const transactions: any[] = data.transactions || data.sales || [];
@@ -150,8 +164,8 @@ export function TillReportDocument({ data, store, tenantName, tenantLogo, printe
     const avgSale = sales.length ? Number(summary.totalSalesValue || 0) / sales.length : 0;
 
     return (
-        <div id="till-report-print" aria-hidden="true">
-            <style dangerouslySetInnerHTML={{ __html: STYLES }} />
+        <div id={isPdf ? TILL_REPORT_PDF_ID : 'till-report-print'} className={`trd-doc ${isPdf ? 'trd-pdf' : ''}`} aria-hidden="true">
+            {!isPdf && <style dangerouslySetInnerHTML={{ __html: STYLES }} />}
 
             {/* Masthead */}
             <div className="trd-masthead">
@@ -333,8 +347,8 @@ export function TillReportDocument({ data, store, tenantName, tenantLogo, printe
             </div>
 
             <div className="trd-foot">
-                <span>Generated by RetailCraft{printedBy ? ` · Printed by ${printedBy}` : ''}</span>
-                <span>{dateTime(new Date())}</span>
+                <span>Generated by RetailCraft{printedBy ? ` · ${isPdf ? 'Downloaded' : 'Printed'} by ${printedBy}` : ''}</span>
+                <span>{dateTime(generatedAt || new Date())}</span>
             </div>
         </div>
     );

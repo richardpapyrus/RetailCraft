@@ -10,6 +10,9 @@ declare module 'html2pdf.js' {
     interface Html2PdfWorker {
         set(options: Html2PdfOptions): Html2PdfWorker;
         from(element: HTMLElement): Html2PdfWorker;
+        toPdf(): Html2PdfWorker;
+        get(key: 'pdf'): Html2PdfWorker;
+        then(fn: (value: any) => unknown): Html2PdfWorker;
         save(): Promise<void>;
     }
     function html2pdf(): Html2PdfWorker;
